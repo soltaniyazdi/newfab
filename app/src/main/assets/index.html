@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#123c35">
+<title>محاسبه‌گر قیمت پارچه</title>
+<style>
+:root{--green:#123c35;--gold:#c7a45b;--bg:#f4f6f4;--ink:#17231f;--muted:#66736d;--line:#dce4df}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Tahoma,Arial,sans-serif;font-size:15px}
+header{background:var(--green);color:white;padding:18px 16px 14px;border-bottom:3px solid var(--gold)}
+header h1{font-size:20px;margin:0 0 6px}header p{margin:0;color:#e5eee9;font-size:12px}
+main{max-width:760px;margin:auto;padding:12px}
+nav{display:flex;gap:8px;margin:4px 0 12px}
+button{border:0;border-radius:10px;padding:11px 14px;background:var(--green);color:#fff;font:inherit;cursor:pointer}
+button.secondary{background:#e5ece8;color:var(--green);border:1px solid var(--line)}
+button.danger{background:#a33b32}
+nav button{flex:1}
+.panel{background:white;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 2px 8px #18352a0a}
+h2{font-size:17px;margin:0 0 12px;color:var(--green)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
+input{width:100%;padding:11px 9px;border:1px solid #cbd6d0;border-radius:9px;font:inherit;background:#fff;color:var(--ink);min-width:0}
+input:focus{outline:2px solid #b9d1c6;border-color:var(--green)}
+.field{min-width:0}.full{grid-column:1/-1}
+.result{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px dashed var(--line)}
+.result:last-child{border:0}.result strong{direction:ltr;white-space:nowrap}
+.highlight{font-weight:bold;color:var(--green);font-size:17px}
+.actions{display:flex;gap:8px;margin-top:12px}.actions button{flex:1}
+small,.muted{color:var(--muted);font-size:12px}
+.table-wrap{overflow-x:auto;margin-top:12px;border:1px solid var(--line);border-radius:10px}
+table{width:100%;border-collapse:collapse;min-width:760px;background:#fff;font-size:13px}
+th,td{padding:10px 9px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th{background:#edf2ef;color:var(--green);font-weight:bold}
+tbody tr:last-child td{border-bottom:0}td .actions{margin:0;gap:5px}
+td .actions button{font-size:12px;padding:7px 9px}
+.hidden{display:none!important}
+@media(max-width:420px){.grid{grid-template-columns:1fr 1fr}main{padding:9px}.panel{padding:11px}}
+</style></head>
+<body>
+<header><h1>محاسبه‌گر قیمت پارچه</h1><p>نسخه همراه · ذخیره سوابق روی همین گوشی</p></header>
+<main>
+<nav><button id="newTab">محاسبه جدید</button><button class="secondary" id="historyTab">سوابق محاسبات</button></nav>
+<section id="calc">
+<div class="panel">
+<h2>مشخصات پارچه</h2><div class="grid">
+<div class="field"><label>نام پارچه</label><input id="name" placeholder="مثلاً پارچه مبلی شانل"></div>
+<div class="field"><label>کد پارچه</label><input id="code" placeholder="مثلاً D-102"></div>
+</div><small>تاریخ ثبت به‌صورت خودکار و شمسی ذخیره می‌شود.</small>
+</div>
+<div class="panel"><h2>مصرف و قیمت نخ‌ها</h2><div class="grid" id="yarns"></div></div>
+<div class="panel"><h2>هزینه‌ها و سود</h2><div class="grid">
+<div class="field"><label>هزینه تکمیل (تومان)</label><input inputmode="decimal" id="finish" value="0"></div>
+<div class="field"><label>هزینه‌های متفرقه (تومان)</label><input inputmode="decimal" id="misc" value="0"></div>
+<div class="field full"><label>سود فروش نقدی (مبلغ ثابت، تومان)</label><input inputmode="decimal" id="profit" value="0"></div>
+</div></div>
+<div class="panel"><h2>نتیجه محاسبه</h2><div id="results"></div>
+<div class="actions"><button id="save">ذخیره محاسبه</button><button class="secondary" id="clear">پاک‌کردن فرم</button></div>
+<p class="muted">نرخ مدت‌دار: ۱ ماه ۴٪، ۲ ماه ۸٪، ۳ ماه ۱۵٪، ۴ ماه ۲۰٪. پس از ذخیره، وزن نخ‌ها برای محاسبه بعدی باقی می‌ماند و قابل تغییر است.</p></div>
+</section>
+<section id="history" class="hidden"><div class="panel"><h2>سوابق محاسبات</h2><input id="search" placeholder="جست‌وجو بر اساس نام یا کد پارچه"><div id="records"></div></div></section>
+</main>
+<script>
+const yarns=[["warp","نخ چله"],["chenille","نخ شانل"],["super","نخ سوپر"],["zari","نخ زرک"]];
+const $=id=>document.getElementById(id);
+const fmt=n=>Math.round(Number(n)||0).toLocaleString('en-US')+" تومان";
+const num=id=>Math.max(0,Number($(id).value)||0);
+let editId=null;
+const storeKey="duratex_fabric_calculations_v1";
+function load(){try{return JSON.parse(localStorage.getItem(storeKey)||"[]")}catch(e){return []}}
+function persist(a){localStorage.setItem(storeKey,JSON.stringify(a))}
+function jalali(){try{return new Intl.DateTimeFormat('fa-IR-u-ca-persian',{year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}catch(e){return new Date().toLocaleDateString('fa-IR')}}
+$("yarns").innerHTML=yarns.map(([id,label])=>`<div class="field"><label>وزن ${label} (گرم)</label><input inputmode="decimal" id="${id}g" value="0"></div><div class="field"><label>قیمت هر کیلو ${label} (تومان)</label><input inputmode="decimal" id="${id}p" value="0"></div>`).join("");
+const ids=["warpg","warpp","chenilleg","chenillep","superg","superp","zarig","zarip","finish","misc","profit"];
+function calc(){
+ let yarnCosts=yarns.map(([id])=>num(id+"g")*num(id+"p")/1000);
+ let total=yarnCosts.reduce((a,b)=>a+b,0)+num("finish")+num("misc"),cash=total+num("profit");
+ let prices=[cash,cash*1.04,cash*1.08,cash*1.15,cash*1.20];
+ $("results").innerHTML=yarns.map(([id,label],i)=>`<div class="result"><span>هزینه ${label}</span><strong>${fmt(yarnCosts[i])}</strong></div>`).join("")+
+ `<div class="result"><span>بهای تمام‌شده</span><strong>${fmt(total)}</strong></div><div class="result highlight"><span>قیمت نقدی</span><strong>${fmt(cash)}</strong></div>`+
+ ["نقدی","یک‌ماهه (۴٪)","دوماهه (۸٪)","سه‌ماهه (۱۵٪)","چهارماهه (۲۰٪)"].slice(1).map((s,i)=>`<div class="result"><span>قیمت ${s}</span><strong>${fmt(prices[i+1])}</strong></div>`).join("");
+ return {yarnCosts,total,cash,prices};
+}
+ids.forEach(id=>$(id).addEventListener("input",calc));
+function formData(){
+ let c=calc();return {name:$("name").value.trim(),code:$("code").value.trim(),date:jalali(),
+ warpGrams:num("warpg"),warpPrice:num("warpp"),chenilleGrams:num("chenilleg"),chenillePrice:num("chenillep"),
+ superGrams:num("superg"),superPrice:num("superp"),zariGrams:num("zarig"),zariPrice:num("zarip"),
+ finishing:num("finish"),miscellaneous:num("misc"),cashProfit:num("profit"),
+ totalCost:c.total,cashPrice:c.cash,month1:c.prices[1],month2:c.prices[2],month3:c.prices[3],month4:c.prices[4]};
+}
+$("save").onclick=()=>{
+ let d=formData();if(!d.name||!d.code){alert("لطفاً نام و کد پارچه را وارد کنید.");return}
+ let a=load();if(editId!==null){let i=a.findIndex(x=>x.id===editId);if(i>=0)a[i]={...d,id:editId,date:a[i].date};}
+ else {if(a.some(x=>x.code.toLowerCase()===d.code.toLowerCase())){if(!confirm("این کد قبلاً ثبت شده است. با همین کد ذخیره شود؟"))return}a.unshift({...d,id:Date.now()})}
+ persist(a);alert("محاسبه ذخیره شد.");reset(true);renderHistory();
+};
+function reset(keepWeights=false){
+ editId=null;
+ ["name","code"].forEach(x=>$(x).value="");
+ const weightIds=["warpg","chenilleg","superg","zarig"];
+ ids.forEach(x=>{if(!keepWeights || !weightIds.includes(x)) $(x).value="0";});
+ $("save").textContent="ذخیره محاسبه";
+ calc();
+}
+$("clear").onclick=()=>reset(false);
+function edit(r){editId=r.id;$("name").value=r.name;$("code").value=r.code;
+ let vals={warpg:r.warpGrams,warpp:r.warpPrice,chenilleg:r.chenilleGrams,chenillep:r.chenillePrice,superg:r.superGrams,superp:r.superPrice,zarig:r.zariGrams,zarip:r.zariPrice,finish:r.finishing,misc:r.miscellaneous,profit:r.cashProfit};
+ Object.entries(vals).forEach(([k,v])=>$(k).value=v);$("save").textContent="ذخیره ویرایش";calc();show("calc")}
+function renderHistory(){
+ let q=$("search").value.trim().toLowerCase();
+ let a=load().filter(r=>(r.name||"").toLowerCase().includes(q)||(r.code||"").toLowerCase().includes(q));
+ if(!a.length){$("records").innerHTML="<p class='muted'>موردی پیدا نشد.</p>";return;}
+ $("records").innerHTML=`<div class="table-wrap"><table>
+ <thead><tr><th>ردیف</th><th>تاریخ</th><th>نام پارچه</th><th>کد</th>
+ <th>بهای تمام‌شده</th><th>قیمت نقدی</th><th>۱ ماهه</th><th>۲ ماهه</th>
+ <th>۳ ماهه</th><th>۴ ماهه</th><th>عملیات</th></tr></thead><tbody>`+
+ a.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.date||"")}</td><td>${esc(r.name||"")}</td><td>${esc(r.code||"")}</td>
+ <td>${fmt(r.totalCost)}</td><td><b>${fmt(r.cashPrice)}</b></td><td>${fmt(r.month1)}</td>
+ <td>${fmt(r.month2)}</td><td>${fmt(r.month3)}</td><td>${fmt(r.month4)}</td>
+ <td><div class="actions"><button class="secondary" onclick="editById(${Number(r.id)})">ویرایش</button>
+ <button class="danger" onclick="deleteById(${Number(r.id)})">حذف</button></div></td></tr>`).join("")+
+ "</tbody></table></div>";
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+window.editById=id=>{let r=load().find(x=>x.id===id);if(r)edit(r)};
+window.deleteById=id=>{if(confirm("این سابقه حذف شود؟")){persist(load().filter(x=>x.id!==id));renderHistory()}};
+$("search").addEventListener("input",renderHistory);
+function show(which){$("calc").classList.toggle("hidden",which!=="calc");$("history").classList.toggle("hidden",which!=="history");$("newTab").className=which==="calc"?"":"secondary";$("historyTab").className=which==="history"?"":"secondary";if(which==="history")renderHistory()}
+$("newTab").onclick=()=>{reset();show("calc")};$("historyTab").onclick=()=>show("history");
+calc();renderHistory();
+</script></body></html>
